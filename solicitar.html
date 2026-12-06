@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>Solicitar Trámite | Los Oaxarochos</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="css/styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+</head>
+<body class="font-body antialiased bg-gradient-to-br from-orange-50 via-white to-green-50 min-h-screen">
+  <div class="fixed top-0 left-0 right-0 h-2 bg-gradient-to-r from-red-500 via-yellow-400 via-green-500 via-blue-500 to-purple-500 z-50"></div>
+
+  <nav class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-orange-100">
+    <div class="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
+      <a href="dashboard.html" class="flex items-center gap-2 text-gray-600 hover:text-orange-600 font-semibold text-sm">← Volver</a>
+      <div id="balance-bar"></div>
+      <img src="assets/logo.png" alt="Logo" class="h-10 w-auto" />
+    </div>
+  </nav>
+
+  <main class="max-w-2xl mx-auto px-4 py-8">
+    <div id="service-header" class="mb-6"></div>
+
+    <form id="request-form" class="bg-white rounded-3xl shadow-lg border border-orange-100 overflow-hidden" onsubmit="handleRequest(event)">
+      <div class="p-6 bg-gradient-to-r from-orange-50 to-yellow-50 border-b border-orange-100">
+        <h2 class="font-bold text-lg text-gray-800">Datos del Solicitante</h2>
+        <p class="text-sm text-gray-500">Completa la información para procesar tu trámite</p>
+      </div>
+
+      <div class="p-6 space-y-5">
+        <div class="grid md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1.5">Nombre completo *</label>
+            <input type="text" id="fullName" required class="input-light" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1.5">CURP *</label>
+            <input type="text" id="curp" required maxlength="18" placeholder="18 caracteres" class="input-light uppercase" />
+          </div>
+        </div>
+        <div class="grid md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1.5">Correo electrónico *</label>
+            <input type="email" id="email" required class="input-light" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1.5">Teléfono *</label>
+            <input type="tel" id="phone" required class="input-light" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1.5">Documentos de apoyo</label>
+          <div class="border-2 border-dashed border-orange-200 rounded-2xl p-5 text-center hover:border-orange-400 transition-colors bg-orange-50/50">
+            <input type="file" id="files" multiple accept=".pdf,.jpg,.jpeg,.png" class="hidden" onchange="previewFiles(this)" />
+            <label for="files" class="cursor-pointer">
+              <div class="text-3xl mb-2">📎</div>
+              <p class="text-sm text-gray-600">Haz clic para subir archivos</p>
+              <p class="text-xs text-gray-400 mt-1">PDF, JPG o PNG</p>
+            </label>
+            <div id="file-list" class="mt-3 space-y-1 text-left"></div>
+          </div>
+        </div>
+
+        <div id="extra-fields"></div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1.5">Notas adicionales</label>
+          <textarea id="notes" rows="3" placeholder="Información extra..." class="input-light resize-none h-auto py-3"></textarea>
+        </div>
+      </div>
+
+      <div class="p-6 border-t border-orange-100 flex gap-3">
+        <button type="button" onclick="history.back()" class="flex-1 h-12 rounded-xl border-2 border-gray-200 text-gray-600 font-bold hover:bg-gray-50 transition-all">
+          Cancelar
+        </button>
+        <button type="submit" class="flex-1 h-12 rounded-xl bg-gradient-to-r from-orange-500 to-red-500 text-white font-bold shadow-lg shadow-orange-200 transition-all active:scale-[0.98]">
+          Enviar Solicitud
+        </button>
+      </div>
+    </form>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    requireAuth();
+    renderBalanceBar();
+    const params = new URLSearchParams(window.location.search);
+    const serviceId = params.get('id');
+    const service = getServices().find(s => s.id === serviceId);
+    if (!service) window.location.href = 'dashboard.html';
+
+    let warningHtml = '';
+    if (service.warning) {
+      warningHtml = `<div class="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">⚠️ ${service.warning}</div>`;
+    }
+    document.getElementById('service-header').innerHTML = `
+      <div class="bg-white rounded-2xl p-5 border border-orange-100 shadow-sm">
+        <div class="flex items-center gap-3 mb-2">
+          <span class="text-3xl">${service.icon}</span>
+          <div>
+            <p class="text-xs font-semibold text-orange-500 uppercase">${service.category}</p>
+            <h1 class="text-xl font-black text-gray-800">${service.name}</h1>
+          </div>
+        </div>
+        <p class="text-sm text-gray-500 mb-3">${service.description}</p>
+        <div class="flex flex-wrap gap-3 text-sm">
+          <span class="px-3 py-1 rounded-full bg-green-100 text-green-700 font-bold">$${service.price.toFixed(2)} MXN</span>
+          <span class="px-3 py-1 rounded-full bg-blue-50 text-blue-600">⏱ ${service.time}</span>
+          ${service.schedule ? `<span class="px-3 py-1 rounded-full bg-purple-50 text-purple-600">📅 ${service.schedule}</span>` : ''}
+        ${warningHtml}
+      </div>
+    `;
+
+    const user = getCurrentUser();
+    document.getElementById('fullName').value = user.name || '';
+    document.getElementById('email').value = user.email || '';
+    document.getElementById('phone').value = user.phone || '';
+
+    const extraContainer = document.getElementById('extra-fields');
+    if (service.extraFields && service.extraFields.length > 0) {
+      extraContainer.innerHTML = `
+        <div class="border-t border-orange-100 pt-5 mt-2">
+          <p class="text-xs font-bold text-orange-600 uppercase tracking-wider mb-4">Expediente requerido para este trámite</p>
+          <div class="space-y-4" id="extra-fields-list"></div>
+        </div>
+      `;
+      const list = document.getElementById('extra-fields-list');
+      service.extraFields.forEach(field => {
+        const div = document.createElement('div');
+        const req = field.required ? ' *' : '';
+        const type = field.type || 'text';
+        const placeholder = field.placeholder || '';
+        div.innerHTML = `
+          <label class="block text-xs font-semibold text-gray-600 mb-1.5">${field.label}${req}</label>
+          <input type="${type}" id="extra-${field.id}" ${field.required ? 'required' : ''} 
+            placeholder="${placeholder}" class="input-light" />
+        `;
+        list.appendChild(div);
+      });
+    }
+
+    let selectedFiles = [];
+    function previewFiles(input) {
+      selectedFiles = Array.from(input.files);
+      document.getElementById('file-list').innerHTML = selectedFiles.map(f => 
+        `<div class="text-sm text-gray-600 bg-white rounded-lg px-3 py-1.5 border">📄 ${f.name}</div>`
+      ).join('');
+    }
+
+    function handleRequest(e) {
+      e.preventDefault();
+
+      const bal = getUserBalance();
+      if (bal < service.price) {
+        showToast('Saldo insuficiente. Recarga fondos para continuar.', 'error');
+        setTimeout(() => location.href = 'recarga.html', 1500);
+        return;
+      }
+
+      const extras = {};
+      if (service.extraFields) {
+        service.extraFields.forEach(f => {
+          const el = document.getElementById('extra-' + f.id);
+          if (el) extras[f.id] = el.value.trim();
+        });
+      }
+
+      if (!deductBalance(service.price)) {
+        showToast('Error al descontar saldo', 'error');
+        return;
+      }
+
+      const request = {
+        id: 'TRM-' + Date.now(),
+        serviceId: service.id,
+        serviceName: service.name,
+        category: service.category,
+        userId: user.id,
+        userName: user.name,
+        fullName: document.getElementById('fullName').value.trim(),
+        curp: (document.getElementById('curp') ? document.getElementById('curp').value.trim().toUpperCase() : ''),
+        email: document.getElementById('email').value.trim(),
+        phone: document.getElementById('phone').value.trim(),
+        extras: extras,
+        notes: document.getElementById('notes').value.trim(),
+        files: selectedFiles.map(f => ({ name: f.name, size: f.size })),
+        price: service.price,
+        status: 'pendiente',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        completedFile: null,
+        adminNotes: ''
+      };
+      saveRequest(request);
+      showToast('¡Solicitud enviada! Se descontaron $' + service.price.toFixed(2), 'success');
+      setTimeout(() => window.location.href = 'mis-tramites.html', 1200);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>Servicios | Los Oaxarochos</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="css/styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+</head>
+<body class="font-body antialiased bg-gradient-to-br from-orange-50 via-white to-green-50 min-h-screen">
+  <div class="fixed top-0 left-0 right-0 h-2 bg-gradient-to-r from-red-500 via-yellow-400 via-green-500 via-blue-500 to-purple-500 z-50"></div>
+
+  <!-- Navbar -->
+  <nav class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-orange-100 shadow-sm">
+    <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
+      <a href="dashboard.html" class="flex items-center gap-2">
+        <img src="assets/logo.png" alt="Logo" class="h-12 w-auto" />
+      </a>
+      <div class="flex items-center gap-2 md:gap-3">
+        <div id="balance-bar"></div>
+        <a href="recarga.html" class="text-xs font-bold text-orange-600 hover:underline hidden sm:inline">Recarga</a>
+        <a href="mis-tramites.html" class="text-sm font-semibold text-gray-600 hover:text-orange-600">Mis Trámites</a>
+        <a href="https://wa.me/523333226336" target="_blank" class="text-xs font-bold text-green-600 hidden md:inline">WhatsApp</a>
+        <button onclick="logout()" class="text-xs font-bold text-red-500 px-2 py-1 rounded-lg hover:bg-red-50">Salir</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="max-w-5xl mx-auto px-4 py-8">
+    <div class="mb-8 text-center">
+      <h1 class="text-3xl md:text-4xl font-black text-gray-800">
+        Catálogo de <span class="text-transparent bg-clip-text bg-gradient-to-r from-orange-500 to-red-500">Trámites</span>
+      </h1>
+      <p class="text-gray-500 mt-2">Elige el servicio que necesitas. Precios actualizados.</p>
+    </div>
+
+    <!-- Search -->
+    <div class="mb-8">
+      <input type="text" id="search" placeholder="🔍 Buscar trámite..." 
+        class="w-full h-12 rounded-2xl border-2 border-orange-100 px-5 focus:border-orange-400 focus:outline-none shadow-sm"
+        oninput="filterServices(this.value)" />
+    </div>
+
+    <div id="catalog" class="space-y-10">
+      <!-- Filled by JS -->
+    </div>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    requireAuth();
+    renderBalanceBar();
+
+    const categories = getCategories();
+    const catalog = document.getElementById('catalog');
+
+    function renderCatalog(filter = '') {
+      catalog.innerHTML = '';
+      const filterLower = filter.toLowerCase();
+
+      Object.keys(categories).forEach(catName => {
+        const services = categories[catName].filter(s => 
+          !filter || s.name.toLowerCase().includes(filterLower) || s.description.toLowerCase().includes(filterLower)
+        );
+        if (services.length === 0) return;
+
+        const section = document.createElement('div');
+        section.innerHTML = `
+          <div class="flex items-center gap-3 mb-4">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-400 to-red-400 flex items-center justify-center text-white text-lg shadow">
+              📦
+            </div>
+            <div>
+              <h2 class="font-black text-lg text-gray-800">${catName}</h2>
+              <p class="text-xs text-gray-400">${services.length} gestión${services.length > 1 ? 'es' : ''}</p>
+            </div>
+          </div>
+          <div class="space-y-3" id="cat-${catName.replace(/\s/g,'-')}"></div>
+        `;
+        catalog.appendChild(section);
+
+        const list = section.querySelector(`#cat-${catName.replace(/\s/g,'-')}`);
+        services.forEach(s => {
+          const card = document.createElement('a');
+          card.href = `solicitar.html?id=${s.id}`;
+          card.className = 'flex items-center gap-4 p-4 bg-white rounded-2xl border border-orange-100 hover:border-orange-300 hover:shadow-md transition-all group';
+          card.innerHTML = `
+            <div class="w-12 h-12 rounded-xl bg-orange-50 flex items-center justify-center text-2xl flex-shrink-0 group-hover:scale-110 transition-transform">
+              ${s.icon}
+            </div>
+            <div class="flex-1 min-w-0">
+              <h3 class="font-bold text-gray-800 text-sm md:text-base truncate">${s.name}</h3>
+              <div class="flex flex-wrap gap-2 mt-1 text-xs text-gray-400">
+                <span>⏱ ${s.time}</span>
+                ${s.schedule ? `<span>📅 ${s.schedule}</span>` : ''}
+                ${s.official ? `<span class="text-green-600 font-semibold">✓ Oficial</span>` : ''}
+              </div>
+            </div>
+            <div class="flex items-center gap-3 flex-shrink-0">
+              <span class="font-black text-green-600 text-sm md:text-base">$${s.price.toFixed(2)} <span class="text-xs font-normal text-gray-400">MXN</span></span>
+              <span class="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-500 to-blue-600 text-white text-xs font-bold shadow group-hover:shadow-lg transition-all">
+                INICIAR →
+              </span>
+            </div>
+          `;
+          list.appendChild(card);
+        });
+      });
+    }
+
+    function filterServices(q) {
+      renderCatalog(q);
+    }
+
+    renderCatalog();
+  </script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+/* Los Oaxarochos - Estilo Oaxaqueño Colorido */
+
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap');
+
+body {
+  font-family: 'Poppins', system-ui, sans-serif;
+}
+
+/* Tabs */
+.tab-active {
+  background: linear-gradient(135deg, #f97316, #ef4444);
+  color: white;
+  box-shadow: 0 4px 15px rgba(249, 115, 22, 0.3);
+}
+
+/* Inputs light theme */
+.input-light {
+  width: 100%;
+  height: 2.75rem;
+  border-radius: 0.75rem;
+  border: 2px solid #fed7aa;
+  background: white;
+  padding: 0 1rem;
+  color: #1f2937;
+  font-weight: 500;
+  transition: all 0.2s;
+}
+
+.input-light:focus {
+  outline: none;
+  border-color: #f97316;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.15);
+}
+
+.input-light::placeholder {
+  color: #9ca3af;
+}
+
+textarea.input-light {
+  height: auto;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #fff7ed;
+}
+::-webkit-scrollbar-thumb {
+  background: #fdba74;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #fb923c;
+}
+
+::selection {
+  background: rgba(249, 115, 22, 0.3);
+}
