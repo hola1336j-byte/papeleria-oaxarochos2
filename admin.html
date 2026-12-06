@@ -244,31 +244,56 @@
     renderDeposits();
   </script>
   <script>
-// === ALERTA EN TIEMPO REAL PARA EL ADMIN (SONIDO + NOTIFICACIÓN + TÍTULO) ===
-(function activarAlertasAdmin() {
+// === ALERTAS DE SONIDO + REEMBOLSO AUTOMÁTICO AL RECHAZAR TRÁMITES ===
+(function iniciarSistemaAdmin() {
   if ("Notification" in window && Notification.permission === "default") {
     Notification.requestPermission();
   }
 
-  function sonarCampana() {
+  // Desbloquear audio en cuanto des cualquier clic en la página
+  let audioCtx = null;
+  function desbloquearAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+  }
+  document.addEventListener("click", desbloquearAudio);
+
+  // Timbre doble tipo caja registradora más largo y fuerte
+  function sonarTimbreAdmin() {
     try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(880, ctx.currentTime);
-      osc.frequency.setValueAtTime(1174.66, ctx.currentTime + 0.12);
-      gain.gain.setValueAtTime(0.25, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.45);
+      desbloquearAudio();
+      const notas = [880, 1174.66, 1318.51];
+      notas.forEach((freq, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime + i * 0.16);
+        gain.gain.setValueAtTime(0.45, audioCtx.currentTime + i * 0.16);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + i * 0.16 + 0.55);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(audioCtx.currentTime + i * 0.16);
+        osc.stop(audioCtx.currentTime + i * 0.16 + 0.55);
+      });
     } catch (e) {}
   }
 
+  // Botón flotante para probar y activar el sonido al entrar
+  const btnAudio = document.createElement("button");
+  btnAudio.textContent = "🔔 Probar Sonido";
+  btnAudio.style.cssText = "position:fixed;bottom:16px;right:16px;z-index:9999;background:#16a34a;color:#fff;border:none;padding:10px 16px;border-radius:999px;font-weight:700;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,0.2);";
+  btnAudio.onclick = () => {
+    sonarTimbreAdmin();
+    btnAudio.textContent = "🔔 Sonido Activo";
+  };
+  document.body.appendChild(btnAudio);
+
   function lanzarAviso(titulo, cuerpo) {
-    sonarCampana();
+    sonarTimbreAdmin();
     if ("Notification" in window && Notification.permission === "granted") {
       new Notification(titulo, { body: cuerpo, icon: "assets/logo.png" });
     }
@@ -289,7 +314,7 @@
           : "Panel Administrador | Los Oaxarochos";
       }
 
-      // Escuchar nuevos trámites pendientes
+      // 1. Escuchar trámites pendientes (para alerta)
       db.collection("requests").where("status", "==", "pending").onSnapshot((snap) => {
         pendientesReq = snap.size;
         actualizarTitulo();
@@ -304,7 +329,7 @@
         cargaInicialReq = false;
       });
 
-      // Escuchar nuevos reportes de recarga pendientes
+      // 2. Escuchar recargas pendientes (para alerta)
       db.collection("deposits").where("status", "==", "pending").onSnapshot((snap) => {
         pendientesDep = snap.size;
         actualizarTitulo();
@@ -317,6 +342,34 @@
           });
         }
         cargaInicialDep = false;
+      });
+
+      // 3. Reembolso automático cuando rechazas un trámite
+      db.collection("requests").where("status", "==", "rejected").onSnapshot((snap) => {
+        snap.docChanges().forEach(async (change) => {
+          if (change.type === "added" || change.type === "modified") {
+            const reqDoc = change.doc;
+            const d = reqDoc.data();
+            const monto = Number(d.price || d.amount || d.cost || 0);
+
+            if (!d.refunded && d.userId && monto > 0) {
+              try {
+                // Marcar como reembolsado primero para evitar duplicados
+                await db.collection("requests").doc(reqDoc.id).update({
+                  refunded: true,
+                  refundedAt: new Date().toISOString()
+                });
+                // Regresar el saldo al cliente
+                await db.collection("users").doc(d.userId).update({
+                  balance: firebase.firestore.FieldValue.increment(monto)
+                });
+                alert(`💸 Reembolso automático aplicado: se devolvieron $${monto.toFixed(2)} MXN a ${d.userName || "el cliente"}.`);
+              } catch (err) {
+                console.error("Error al reembolsar:", err);
+              }
+            }
+          }
+        });
       });
     }
   }, 500);
