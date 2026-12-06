@@ -244,13 +244,12 @@
     renderDeposits();
   </script>
   <script>
-// === ALERTAS DE SONIDO + REEMBOLSO AUTOMÁTICO AL RECHAZAR TRÁMITES ===
+// === ALERTAS DE SONIDO + REEMBOLSO AUTOMÁTICO (COMPATIBLE CON ESPAÑOL/INGLÉS) ===
 (function iniciarSistemaAdmin() {
   if ("Notification" in window && Notification.permission === "default") {
     Notification.requestPermission();
   }
 
-  // Desbloquear audio en cuanto des cualquier clic en la página
   let audioCtx = null;
   function desbloquearAudio() {
     if (!audioCtx) {
@@ -262,7 +261,6 @@
   }
   document.addEventListener("click", desbloquearAudio);
 
-  // Timbre doble tipo caja registradora más largo y fuerte
   function sonarTimbreAdmin() {
     try {
       desbloquearAudio();
@@ -282,7 +280,6 @@
     } catch (e) {}
   }
 
-  // Botón flotante para probar y activar el sonido al entrar
   const btnAudio = document.createElement("button");
   btnAudio.textContent = "🔔 Probar Sonido";
   btnAudio.style.cssText = "position:fixed;bottom:16px;right:16px;z-index:9999;background:#16a34a;color:#fff;border:none;padding:10px 16px;border-radius:999px;font-weight:700;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,0.2);";
@@ -314,62 +311,85 @@
           : "Panel Administrador | Los Oaxarochos";
       }
 
-      // 1. Escuchar trámites pendientes (para alerta)
-      db.collection("requests").where("status", "==", "pending").onSnapshot((snap) => {
-        pendientesReq = snap.size;
+      // Escuchar trámites (detecta nuevos pendientes y reembolsa rechazados)
+      db.collection("requests").onSnapshot((snap) => {
+        let countPend = 0;
+        snap.forEach((doc) => {
+          const st = String(doc.data().status || doc.data().estado || "").toLowerCase();
+          if (st.includes("pend")) countPend++;
+        });
+        pendientesReq = countPend;
         actualizarTitulo();
-        if (!cargaInicialReq) {
-          snap.docChanges().forEach((change) => {
-            if (change.type === "added") {
-              const d = change.doc.data();
-              lanzarAviso("📄 ¡Nuevo Trámite Solicitado!", `${d.serviceName || "Servicio"} - ${d.userName || "Cliente"}`);
-            }
-          });
-        }
-        cargaInicialReq = false;
-      });
 
-      // 2. Escuchar recargas pendientes (para alerta)
-      db.collection("deposits").where("status", "==", "pending").onSnapshot((snap) => {
-        pendientesDep = snap.size;
-        actualizarTitulo();
-        if (!cargaInicialDep) {
-          snap.docChanges().forEach((change) => {
-            if (change.type === "added") {
-              const d = change.doc.data();
-              lanzarAviso("💰 ¡Nueva Recarga Reportada!", `$${d.amount || 0} MXN por ${d.userName || "Cliente"}`);
-            }
-          });
-        }
-        cargaInicialDep = false;
-      });
-
-      // 3. Reembolso automático cuando rechazas un trámite
-      db.collection("requests").where("status", "==", "rejected").onSnapshot((snap) => {
         snap.docChanges().forEach(async (change) => {
-          if (change.type === "added" || change.type === "modified") {
-            const reqDoc = change.doc;
-            const d = reqDoc.data();
-            const monto = Number(d.price || d.amount || d.cost || 0);
+          const d = change.doc.data();
+          const st = String(d.status || d.estado || "").toLowerCase();
 
-            if (!d.refunded && d.userId && monto > 0) {
+          // Alerta de nuevo trámite
+          if (!cargaInicialReq && change.type === "added" && st.includes("pend")) {
+            lanzarAviso("📄 ¡Nuevo Trámite Solicitado!", `${d.serviceName || d.service || d.tramite || "Servicio"} - ${d.userName || d.userEmail || "Cliente"}`);
+          }
+
+          // Reembolso automático si el estado es rechazado/rejected
+          if ((st.includes("rechaz") || st.includes("reject")) && !d.refunded) {
+            const rawMonto = d.price ?? d.amount ?? d.cost ?? d.precio ?? d.costo ?? d.total ?? 0;
+            const monto = Number(String(rawMonto).replace(/[^0-9.]/g, ""));
+            const uid = d.userId || d.uid || d.clientId || "";
+            const email = d.userEmail || d.email || "";
+
+            if (monto > 0 && (uid || email)) {
               try {
-                // Marcar como reembolsado primero para evitar duplicados
-                await db.collection("requests").doc(reqDoc.id).update({
-                  refunded: true,
-                  refundedAt: new Date().toISOString()
-                });
-                // Regresar el saldo al cliente
-                await db.collection("users").doc(d.userId).update({
-                  balance: firebase.firestore.FieldValue.increment(monto)
-                });
-                alert(`💸 Reembolso automático aplicado: se devolvieron $${monto.toFixed(2)} MXN a ${d.userName || "el cliente"}.`);
+                let userRef = null;
+                if (uid) {
+                  const uDoc = await db.collection("users").doc(uid).get();
+                  if (uDoc.exists) userRef = uDoc.ref;
+                }
+                if (!userRef && email) {
+                  const uQuery = await db.collection("users").where("email", "==", email).limit(1).get();
+                  if (!uQuery.empty) userRef = uQuery.docs[0].ref;
+                }
+
+                if (userRef) {
+                  await db.collection("requests").doc(change.doc.id).update({
+                    refunded: true,
+                    refundedAt: new Date().toISOString()
+                  });
+                  await userRef.update({
+                    balance: firebase.firestore.FieldValue.increment(monto)
+                  });
+                  alert(`💸 Reembolso aplicado: se devolvieron $${monto.toFixed(2)} MXN a ${d.userName || email || "el cliente"}.`);
+                } else {
+                  console.warn("No se encontró el usuario para reembolsar:", d);
+                }
               } catch (err) {
                 console.error("Error al reembolsar:", err);
               }
             }
           }
         });
+        cargaInicialReq = false;
+      });
+
+      // Escuchar recargas pendientes
+      db.collection("deposits").onSnapshot((snap) => {
+        let countDep = 0;
+        snap.forEach((doc) => {
+          const st = String(doc.data().status || doc.data().estado || "").toLowerCase();
+          if (st.includes("pend")) countDep++;
+        });
+        pendientesDep = countDep;
+        actualizarTitulo();
+
+        if (!cargaInicialDep) {
+          snap.docChanges().forEach((change) => {
+            const d = change.doc.data();
+            const st = String(d.status || d.estado || "").toLowerCase();
+            if (change.type === "added" && st.includes("pend")) {
+              lanzarAviso("💰 ¡Nueva Recarga Reportada!", `$${d.amount || d.monto || 0} MXN por ${d.userName || d.userEmail || "Cliente"}`);
+            }
+          });
+        }
+        cargaInicialDep = false;
       });
     }
   }, 500);
