@@ -18,7 +18,7 @@ if (!firebase.apps.length) {
 const auth = firebase.auth();
 const db = firebase.firestore();
 
-const ADMIN_EMAIL = 'admin@oaxarochos.com';
+const ADMIN_EMAIL = 'admin2@oaxarochos.com';
 const STORAGE_KEYS = {
   currentUser: 'oaxarochos_currentUser'
 };
